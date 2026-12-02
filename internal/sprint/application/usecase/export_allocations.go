@@ -22,6 +22,9 @@ type ExportAllocationsInput struct {
 	Period   string // e.g. "Q4 2026" or "2026"
 	Grouping domain.TabGrouping
 	Output   string
+	// Sprints, when set, limits the export to sprints whose name contains one
+	// of these (e.g. "CW49"), so a refresh does not re-read the whole period
+	Sprints []string
 	// Options are passed to every sprint's allocation (work streams, hours, exclusions)
 	Options []SprintAllocationOption
 }
@@ -37,11 +40,19 @@ type ExportAllocationsResult struct {
 type ExportAllocationsUseCase struct {
 	sprints sprintAllocator
 	writer  ports.WorkbookWriter
+	epics   ports.EpicResolver
 }
 
 // NewExportAllocationsUseCase creates the use case.
 func NewExportAllocationsUseCase(sprints sprintAllocator, writer ports.WorkbookWriter) *ExportAllocationsUseCase {
 	return &ExportAllocationsUseCase{sprints: sprints, writer: writer}
+}
+
+// WithEpicResolver makes the Data tab carry each issue's epic; without it the
+// epic columns stay empty.
+func (u *ExportAllocationsUseCase) WithEpicResolver(epics ports.EpicResolver) *ExportAllocationsUseCase {
+	u.epics = epics
+	return u
 }
 
 // Execute allocates each sprint that starts inside the period (sprint-bounded,
@@ -64,7 +75,7 @@ func (u *ExportAllocationsUseCase) Execute(in ExportAllocationsInput) (*ExportAl
 	var names []string
 	for _, sprint := range listed.Sprints {
 		start, err := time.Parse(time.RFC3339, sprint.StartDate)
-		if err != nil || !startsWithin(start, periodStart, periodEnd) {
+		if err != nil || !startsWithin(start, periodStart, periodEnd) || !wantedSprint(sprint.Name, in.Sprints) {
 			continue
 		}
 		out, err := u.sprints.ProcessJiraIssuesWithOptions(in.Project, sprint.Name, "", true, in.Options...)
@@ -75,15 +86,24 @@ func (u *ExportAllocationsUseCase) Execute(in ExportAllocationsInput) (*ExportAl
 		if err != nil {
 			return nil, fmt.Errorf("failed to read allocation of %s: %w", sprint.Name, err)
 		}
-		allocs = append(allocs, domain.SprintAllocation{Name: sprintTitle(sprint), Start: start, Rows: rows, Active: !strings.EqualFold(sprint.State, "closed")})
+		end, _ := time.Parse(time.RFC3339, sprint.EndDate)
+		allocs = append(allocs, domain.SprintAllocation{Name: sprintTitle(sprint), Start: start, End: end, Rows: rows, Active: !strings.EqualFold(sprint.State, "closed")})
 		names = append(names, sprint.Name)
 	}
 	if len(allocs) == 0 {
 		return nil, fmt.Errorf("no sprints of project %s start in %s", in.Project, in.Period)
 	}
 
+	epics, err := u.resolveEpics(allocs)
+	if err != nil {
+		return nil, err
+	}
+
 	tabs := domain.BuildWorkbook(allocs, in.Grouping)
-	tabs = append([]domain.SheetTab{{Name: domain.AssetSummaryTab, Rows: domain.BuildAssetSummary(allocs, time.Now())}}, tabs...)
+	tabs = append([]domain.SheetTab{
+		{Name: domain.AssetSummaryTab, Rows: domain.BuildAssetSummary(allocs, time.Now())},
+		{Name: domain.DataTabName, Rows: domain.BuildDataTab(allocs, epics)},
+	}, tabs...)
 	if err := u.writer.Write(in.Output, tabs); err != nil {
 		return nil, err
 	}
@@ -92,6 +112,56 @@ func (u *ExportAllocationsUseCase) Execute(in ExportAllocationsInput) (*ExportAl
 		result.Tabs = append(result.Tabs, tab.Name)
 	}
 	return result, nil
+}
+
+// resolveEpics looks up the epic of every exported issue, when a resolver is set.
+func (u *ExportAllocationsUseCase) resolveEpics(allocs []domain.SprintAllocation) (map[string]domain.EpicRef, error) {
+	if u.epics == nil {
+		return nil, nil
+	}
+	seen := map[string]bool{}
+	var keys []string
+	for _, alloc := range allocs {
+		if len(alloc.Rows) < 2 {
+			continue
+		}
+		keyCol := -1
+		for i, h := range alloc.Rows[0] {
+			if h == "issueKey" {
+				keyCol = i
+			}
+		}
+		if keyCol < 0 {
+			continue
+		}
+		for _, row := range alloc.Rows[1:] {
+			if keyCol >= len(row) {
+				continue
+			}
+			if key := domain.IssueKey(row[keyCol]); key != "" && !seen[key] {
+				seen[key] = true
+				keys = append(keys, key)
+			}
+		}
+	}
+	epics, err := u.epics.ResolveEpics(keys)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve epics: %w", err)
+	}
+	return epics, nil
+}
+
+// wantedSprint is true when no filter is set or the name contains one of them.
+func wantedSprint(name string, only []string) bool {
+	if len(only) == 0 {
+		return true
+	}
+	for _, o := range only {
+		if o != "" && strings.Contains(strings.ToLower(name), strings.ToLower(o)) {
+			return true
+		}
+	}
+	return false
 }
 
 // startsWithin compares calendar days, so a sprint starting late on the last
