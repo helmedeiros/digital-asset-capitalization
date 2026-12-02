@@ -50,7 +50,9 @@ func (g TabGrouping) TabName(start time.Time) string {
 type SprintAllocation struct {
 	Name  string
 	Start time.Time
-	Rows  [][]string
+	// End is the planned end of the sprint; zero when unknown.
+	End  time.Time
+	Rows [][]string
 	// Active marks a sprint that is not finished, so its work is still running.
 	Active bool
 }
