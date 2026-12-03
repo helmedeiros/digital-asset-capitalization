@@ -201,6 +201,11 @@ func (calc *SprintBoundedTimeCalculator) CalculateWorkingHours(_ context.Context
 		return 0, err
 	}
 
+	// Work closed as Won't Do was never done, so it carries no effort
+	if calc.statusChecker != nil && calc.statusChecker.IsWontDo(issue.Fields.Status.Name, calc.teamKey, calc.boardID) {
+		return 0, nil
+	}
+
 	// Get status change periods
 	periods := calc.extractStatusChangePeriods(issue)
 
@@ -226,7 +231,7 @@ func (calc *SprintBoundedTimeCalculator) CalculateWorkingHours(_ context.Context
 		// Check if task was completed within sprint
 		if calc.hasCompletionInSprint(issue, sprintBoundary) {
 			totalHours = 1.0
-		} else if calc.isCurrentlyDone(issue) && len(issue.GetStatusChanges()) > 0 {
+		} else if calc.isCurrentlyDone(issue) && len(issue.GetStatusChanges()) > 0 && !calc.completedBeforeSprint(issue, sprintBoundary) {
 			// Task is done and has some changelog activity - give default hours
 			// This handles tasks that were bulk-updated or have incomplete changelog
 			// Only apply if there's some activity history, not for completely unchanged tasks
@@ -331,6 +336,31 @@ func (calc *SprintBoundedTimeCalculator) isCurrentlyDone(issue JiraIssue) bool {
 }
 
 // hasCompletionInSprint checks if the issue was completed within the sprint
+// completedBeforeSprint reports whether the issue reached a done state before
+// the sprint started, so the work belongs to an earlier sprint.
+func (calc *SprintBoundedTimeCalculator) completedBeforeSprint(issue JiraIssue, sprintBoundary SprintBoundary) bool {
+	if calc.statusChecker == nil {
+		return false
+	}
+	for _, change := range issue.GetStatusChanges() {
+		timestamp, err := time.Parse("2006-01-02T15:04:05.000Z", change.Created)
+		if err != nil {
+			if timestamp, err = time.Parse(time.RFC3339, change.Created); err != nil {
+				continue
+			}
+		}
+		if !timestamp.UTC().Before(sprintBoundary.StartDate) {
+			continue
+		}
+		for _, item := range change.Items {
+			if item.IsStatusChange() && calc.statusChecker.IsDone(item.ToString, calc.teamKey, calc.boardID) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (calc *SprintBoundedTimeCalculator) hasCompletionInSprint(issue JiraIssue, sprintBoundary SprintBoundary) bool {
 	statusChanges := issue.GetStatusChanges()
 

@@ -687,8 +687,7 @@ func (p *SprintTimeAllocationUseCase) calculateTotalHours(team domain.Team, issu
 			// Apply minimum hours logic for same-day completion (preserve original behavior)
 			teamKey := p.getTeamKeyForAssignee(assignee)
 			boardID := p.statusPort.GetBoardIDForTeam(teamKey)
-			isCompleted := p.statusPort.IsDone(issue.Fields.Status.Name, teamKey, boardID) ||
-				p.statusPort.IsWontDo(issue.Fields.Status.Name, teamKey, boardID)
+			isCompleted := p.statusPort.IsDone(issue.Fields.Status.Name, teamKey, boardID)
 
 			if totalWorkingHours < 1 && isCompleted {
 				startTime, endTime := p.getIssueTimeRange(issue)
