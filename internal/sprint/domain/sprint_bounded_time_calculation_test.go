@@ -440,3 +440,48 @@ func parseTime(timestamp string) time.Time {
 	}
 	return t.UTC()
 }
+
+func TestSprintBoundedCalculator_LeavesOutWorkThatIsNotThisSprints(t *testing.T) {
+	t.Parallel()
+	const stateDone = "Done"
+	checker := &fakeStatusChecker{
+		inProgress: map[string]bool{StatusInProgress: true},
+		done:       map[string]bool{stateDone: true},
+		wontDo:     map[string]bool{"Won't Do": true},
+	}
+	boundary := SprintBoundary{StartDate: parseTime("2024-03-11T00:00:00.000Z"), EndDate: parseTime("2024-03-25T00:00:00.000Z")}
+	calc := NewSprintBoundedTimeCalculatorWithStatusChecker(checker, "TEAM", "1")
+
+	t.Run("done before the sprint with no time in it gets no default hours", func(t *testing.T) {
+		t.Parallel()
+		issue := createIssueWithStatusChanges([]statusChange{{timestamp: "2024-03-04T10:00:00.000Z", from: "To Do", to: stateDone}})
+		hours, err := calc.CalculateWorkingHours(context.Background(), issue, boundary)
+		require.NoError(t, err)
+		assert.Zero(t, hours)
+	})
+
+	t.Run("done after the sprint ended gets no default hours", func(t *testing.T) {
+		t.Parallel()
+		issue := createIssueWithStatusChanges([]statusChange{{timestamp: "2024-04-04T10:00:00.000Z", from: "To Do", to: stateDone}})
+		hours, err := calc.CalculateWorkingHours(context.Background(), issue, boundary)
+		require.NoError(t, err)
+		assert.Zero(t, hours)
+	})
+
+	t.Run("jira offset timestamps are read when judging where the work was done", func(t *testing.T) {
+		t.Parallel()
+		issue := createIssueWithStatusChanges([]statusChange{{timestamp: "2024-04-04T10:00:00.000+0200", from: "To Do", to: stateDone}})
+		hours, err := calc.CalculateWorkingHours(context.Background(), issue, boundary)
+		require.NoError(t, err)
+		assert.Zero(t, hours)
+	})
+
+	t.Run("won't do carries no effort", func(t *testing.T) {
+		t.Parallel()
+		issue := createIssueWithStatusChanges([]statusChange{{timestamp: "2024-03-12T10:00:00.000Z", from: StatusInProgress, to: "Won't Do"}})
+		issue.Fields.Status.Name = "Won't Do"
+		hours, err := calc.CalculateWorkingHours(context.Background(), issue, boundary)
+		require.NoError(t, err)
+		assert.Zero(t, hours)
+	})
+}

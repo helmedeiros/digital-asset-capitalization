@@ -687,12 +687,11 @@ func (p *SprintTimeAllocationUseCase) calculateTotalHours(team domain.Team, issu
 			// Apply minimum hours logic for same-day completion (preserve original behavior)
 			teamKey := p.getTeamKeyForAssignee(assignee)
 			boardID := p.statusPort.GetBoardIDForTeam(teamKey)
-			isCompleted := p.statusPort.IsDone(issue.Fields.Status.Name, teamKey, boardID) ||
-				p.statusPort.IsWontDo(issue.Fields.Status.Name, teamKey, boardID)
+			isCompleted := p.statusPort.IsDone(issue.Fields.Status.Name, teamKey, boardID)
 
 			if totalWorkingHours < 1 && isCompleted {
 				startTime, endTime := p.getIssueTimeRange(issue)
-				if !startTime.IsZero() && !endTime.IsZero() &&
+				if !startTime.IsZero() && !endTime.IsZero() && p.withinSprint(endTime) &&
 					startTime.Year() == endTime.Year() &&
 					startTime.Month() == endTime.Month() &&
 					startTime.Day() == endTime.Day() {
@@ -752,6 +751,13 @@ func (p *SprintTimeAllocationUseCase) getTeamKeyForAssignee(assignee string) str
 	// Return project as fallback for unmapped assignees
 	// This allows fallback to default status mapping
 	return p.project
+}
+
+// withinSprint reports whether t falls inside the sprint being allocated; with
+// no sprint boundary every time counts. The same-day minimum uses it so a
+// ticket finished in another sprint does not pick up an hour here.
+func (p *SprintTimeAllocationUseCase) withinSprint(t time.Time) bool {
+	return p.sprintBoundary == nil || p.sprintBoundary.Contains(t)
 }
 
 func (p *SprintTimeAllocationUseCase) getIssueTimeRange(issue domain.JiraIssue) (time.Time, time.Time) {
@@ -878,7 +884,7 @@ func (p *SprintTimeAllocationUseCase) calculatePercentageLoad(team domain.Team, 
 			isCompleted := p.statusPort.IsDone(issue.Fields.Status.Name, teamKey, boardID) ||
 				p.statusPort.IsWontDo(issue.Fields.Status.Name, teamKey, boardID)
 
-			if workingHours < 1 && !storyStartTime.IsZero() && !storyEndTime.IsZero() &&
+			if workingHours < 1 && !storyStartTime.IsZero() && !storyEndTime.IsZero() && p.withinSprint(storyEndTime) &&
 				storyStartTime.Year() == storyEndTime.Year() &&
 				storyStartTime.Month() == storyEndTime.Month() &&
 				storyStartTime.Day() == storyEndTime.Day() && isCompleted {

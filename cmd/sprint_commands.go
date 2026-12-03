@@ -52,6 +52,7 @@ func (a *App) createSprintCommand() *cli.Command {
 					&cli.StringFlag{Name: "work-streams", Aliases: []string{"ws"}, Usage: "Comma-separated work streams to include (e.g., 'product,operational')"},
 					&cli.StringFlag{Name: "exclude", Usage: "Comma-separated issue keys to leave out"},
 					&cli.BoolFlag{Name: "with-hours", Usage: "Include the engineering hours column"},
+					&cli.StringFlag{Name: "sprints", Usage: "Comma-separated sprint name fragments to export only those (e.g., 'CW49')"},
 				},
 			},
 			{
@@ -249,8 +250,14 @@ func (a *App) sprintExportAction(ctx *cli.Context) error {
 		opts = append(opts, sprintusecase.WithHours(true))
 	}
 
-	result, err := sprintusecase.NewExportAllocationsUseCase(a.sprintService, sprintinfra.NewXlsxWorkbookWriter()).Execute(sprintusecase.ExportAllocationsInput{
+	jiraAdapter, err := sprintinfra.NewJiraAdapter()
+	if err != nil {
+		return fmt.Errorf("failed to connect to JIRA for epic lookup: %w", err)
+	}
+
+	result, err := sprintusecase.NewExportAllocationsUseCase(a.sprintService, sprintinfra.NewXlsxWorkbookWriter()).WithEpicResolver(jiraAdapter).Execute(sprintusecase.ExportAllocationsInput{
 		Project: project, Period: period, Grouping: grouping, Output: output, Options: opts,
+		Sprints: parseCommaSeparated(ctx.String("sprints")),
 	})
 	if err != nil {
 		return err
