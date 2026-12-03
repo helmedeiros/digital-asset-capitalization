@@ -14,7 +14,7 @@ Sheet: https://docs.google.com/spreadsheets/d/13sZPpVDBVOnIMZLKplBrc1Im0c1BpOvO5
    `./assetcap tasks classify --project PRITEC --sprint "PRITEC 2026/CWnn" --platform jira --dry-run`, verify, then `--apply`.
 2. Export only that sprint (about 10s, not the whole year):
    `make build && ./assetcap sprint export --project PRITEC --period 2026 --sprints CWnn --output <scratchpad>/alloc-CWnn.xlsx`
-   The `Data` tab has columns A:U. `epic accounting` (T) is the epic's IAS38 label read from Jira, `operator placeholder` (U) flags the standing "Operator" ticket.
+   The `Data` tab has columns A:U. `epic accounting` (T) is the epic's IAS38 label read from Jira, `operator placeholder` (U) is always "no" now: the export leaves the "Operator" ticket out.
 3. Replace that sprint's rows in the Sheet `Data` tab:
    - `get_values Data!A:A`, find the rows whose sprint name equals the exported sprint, delete them (`deleteDimension` on Data, sheetId 241975304), then `append_values Data!A1` with the exported rows A:U (no header).
    - Do not touch columns V:W (helpers: sprint start as date, reported capex/opex).

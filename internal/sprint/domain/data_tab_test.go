@@ -137,7 +137,7 @@ func TestBuildDataTab_WindowWithoutSprintEnd(t *testing.T) {
 	assert.Equal(t, "yes", rows[1][columnIndex(rows[0])["in sprint window"]], "without an end date only the start is checked")
 }
 
-func TestBuildDataTab_CarriesEpicAccountingAndFlagsTheOperatorTicket(t *testing.T) {
+func TestBuildDataTab_CarriesEpicAccountingAndLeavesOutTheOperatorTicket(t *testing.T) {
 	t.Parallel()
 
 	header := []string{"sprint", "issueKey", "issueTitle", "workType", "assetName", "status", "Ann"}
@@ -151,6 +151,5 @@ func TestBuildDataTab_CarriesEpicAccountingAndFlagsTheOperatorTicket(t *testing.
 	col := columnIndex(rows[0])
 	assert.Equal(t, "CapEx", rows[1][col["epic accounting"]])
 	assert.Equal(t, "no", rows[1][col["operator placeholder"]])
-	assert.Equal(t, "", rows[2][col["epic accounting"]], "no epic, no accounting")
-	assert.Equal(t, "yes", rows[2][col["operator placeholder"]], "title matches ignoring case and spaces")
+	require.Len(t, rows, 2, "the Operator ticket (any case, padded) is left out")
 }

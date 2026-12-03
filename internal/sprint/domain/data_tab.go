@@ -52,8 +52,9 @@ const operatorPlaceholder = "operator"
 // after it ended (the allocation still gives such tickets hours), and "wont do"
 // marks tickets closed without being done, so reports can leave either out.
 // "epic accounting" is the epic's IAS38 label, which lets a report treat
-// discovery inside a CapEx epic as CapEx, and "operator placeholder" marks the
-// standing Operator ticket, whose time is already on the tickets it covers.
+// discovery inside a CapEx epic as CapEx. The standing Operator ticket is left
+// out, because its time is already on the tickets it covers; the "operator
+// placeholder" column stays (always "no") so existing sheets keep their layout.
 func BuildDataTab(allocs []SprintAllocation, epics map[string]EpicRef) [][]string {
 	sorted := append([]SprintAllocation(nil), allocs...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Start.Before(sorted[j].Start) })
@@ -70,6 +71,9 @@ func BuildDataTab(allocs []SprintAllocation, epics map[string]EpicRef) [][]strin
 			final = no
 		}
 		for _, row := range alloc.Rows[1:] {
+			if isOperatorPlaceholder(cell(row, col["issueTitle"])) {
+				continue
+			}
 			var effort float64
 			for _, p := range people {
 				effort += percent(cell(row, p.index))
@@ -99,11 +103,17 @@ func BuildDataTab(allocs []SprintAllocation, epics map[string]EpicRef) [][]strin
 				key, cell(row, col["issueType"]), cell(row, col["issueTitle"]), epic.Key, epicName,
 				wt, accounting(wt), asset, status, strconv.FormatFloat(effort, 'f', -1, 64),
 				started, completed, inSprintWindow(alloc, started, completed), yesNo(isWontDo(status)),
-				epic.Accounting, yesNo(strings.EqualFold(strings.TrimSpace(cell(row, col["issueTitle"])), operatorPlaceholder)),
+				epic.Accounting, no,
 			})
 		}
 	}
 	return rows
+}
+
+// isOperatorPlaceholder recognises the standing Operator ticket by its title,
+// ignoring case and surrounding spaces.
+func isOperatorPlaceholder(title string) bool {
+	return strings.EqualFold(strings.TrimSpace(title), operatorPlaceholder)
 }
 
 // accounting maps a work type onto the IAS38 split.
