@@ -16,6 +16,8 @@ const (
 	capEx        = "CapEx"
 	opEx         = "OpEx"
 	unclassified = "Unclassified"
+	yes          = "yes"
+	no           = "no"
 )
 
 // DataTabHeader is the column layout of the Data tab. Every column is a plain
@@ -63,9 +65,9 @@ func BuildDataTab(allocs []SprintAllocation, epics map[string]EpicRef) [][]strin
 		}
 		col := columnIndex(alloc.Rows[0])
 		people := personColumns(alloc.Rows[0], col)
-		final := "yes"
+		final := yes
 		if alloc.Active {
-			final = "no"
+			final = no
 		}
 		for _, row := range alloc.Rows[1:] {
 			var effort float64
@@ -130,12 +132,12 @@ func IssueKey(raw string) string {
 // started after it ended; tickets without dates are given the benefit of the doubt.
 func inSprintWindow(alloc SprintAllocation, started, completed string) string {
 	if completed != "" && completed < alloc.Start.Format(dateLayout) {
-		return "no"
+		return no
 	}
 	if !alloc.End.IsZero() && started != "" && started > alloc.End.Format(dateLayout) {
-		return "no"
+		return no
 	}
-	return "yes"
+	return yes
 }
 
 // isWontDo recognises the "Won't Do" status however it is spelled.
@@ -151,7 +153,7 @@ func isWontDo(status string) bool {
 
 func yesNo(b bool) string {
 	if b {
-		return "yes"
+		return yes
 	}
-	return "no"
+	return no
 }
