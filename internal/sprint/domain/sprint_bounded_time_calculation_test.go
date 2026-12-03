@@ -460,6 +460,22 @@ func TestSprintBoundedCalculator_LeavesOutWorkThatIsNotThisSprints(t *testing.T)
 		assert.Zero(t, hours)
 	})
 
+	t.Run("done after the sprint ended gets no default hours", func(t *testing.T) {
+		t.Parallel()
+		issue := createIssueWithStatusChanges([]statusChange{{timestamp: "2024-04-04T10:00:00.000Z", from: "To Do", to: stateDone}})
+		hours, err := calc.CalculateWorkingHours(context.Background(), issue, boundary)
+		require.NoError(t, err)
+		assert.Zero(t, hours)
+	})
+
+	t.Run("jira offset timestamps are read when judging where the work was done", func(t *testing.T) {
+		t.Parallel()
+		issue := createIssueWithStatusChanges([]statusChange{{timestamp: "2024-04-04T10:00:00.000+0200", from: "To Do", to: stateDone}})
+		hours, err := calc.CalculateWorkingHours(context.Background(), issue, boundary)
+		require.NoError(t, err)
+		assert.Zero(t, hours)
+	})
+
 	t.Run("won't do carries no effort", func(t *testing.T) {
 		t.Parallel()
 		issue := createIssueWithStatusChanges([]statusChange{{timestamp: "2024-03-12T10:00:00.000Z", from: StatusInProgress, to: "Won't Do"}})
